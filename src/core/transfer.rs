@@ -128,6 +128,10 @@ pub struct TransferTask {
     pub is_upload: bool,
     /// 预计算的 SHA-256（可选）
     pub sha256: Option<String>,
+    /// 递归目录传输时的相对路径（如 `subdir/file.txt`），用于保留目录结构。
+    /// 协议层发送文件时应使用此字段作为文件名，而非 `source_path.file_name()`。
+    /// `None` 时回退到 `source_path.file_name()`（单文件场景或旧调用方）。
+    pub relative_path: Option<String>,
     /// RFC-003 sealed metadata envelope, attached by
     /// [`TransferEngine::send_with_metadata`] just before the task is
     /// queued. `None` for legacy callers (`new_upload` / `new_download`
@@ -151,6 +155,7 @@ impl TransferTask {
             is_upload: true,
             sha256: None,
             metadata: None,
+            relative_path: None,
         }
     }
 
@@ -163,6 +168,7 @@ impl TransferTask {
             is_upload: false,
             sha256: None,
             metadata: None,
+            relative_path: None,
         }
     }
 }

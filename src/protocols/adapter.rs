@@ -630,6 +630,7 @@ impl ProtocolAdapter for AutoAdapter {
             state,
             task.metadata.as_ref(),
             tx,
+            task.relative_path.as_deref(),
         )
         .await
     }
@@ -860,6 +861,7 @@ mod tests {
             file_size: 4,
             sha256: None,
             metadata: None,
+            relative_path: None,
         };
         let adapter = AutoAdapter::new(HttpConfig::default(), default_quic_config());
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
@@ -900,6 +902,7 @@ mod tests {
             file_size: 0,
             sha256: None,
             metadata: None,
+            relative_path: None,
         };
         let adapter = AutoAdapter::new(HttpConfig::default(), default_quic_config());
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
@@ -975,6 +978,7 @@ mod tests {
             file_size: 4,
             sha256: None,
             metadata: None,
+            relative_path: None,
         };
         let adapter = AutoAdapter::new(HttpConfig::default(), default_quic_config());
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
@@ -1128,6 +1132,7 @@ mod tests {
             file_size: 7,
             sha256: None,
             metadata: None,
+            relative_path: None,
         }
     }
 

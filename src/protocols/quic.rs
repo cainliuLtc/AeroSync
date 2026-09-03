@@ -294,10 +294,23 @@ impl QuicTransfer {
         let mut file = File::open(file_path).await?;
         let file_size = file.metadata().await?.len();
 
-        let file_name = file_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("file");
+        // 保留目录结构：优先使用 relative_path（如 "subdir/file.txt"），
+        // 回退到 source_path.file_name()（单文件场景）。
+        let file_name = task
+            .relative_path
+            .as_deref()
+            .unwrap_or_else(|| {
+                file_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("file")
+            });
+        tracing::info!(
+            "QUIC: upload file_name='{}' (relative_path={:?}, source={})",
+            file_name,
+            task.relative_path,
+            file_path.display()
+        );
         let receipt_id = task.id.to_string();
         let sha256 = task.sha256.as_deref();
 
