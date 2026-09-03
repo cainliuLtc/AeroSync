@@ -2632,7 +2632,10 @@ async fn handle_quic_file_upload(
     let safe_name = sanitize_filename(filename);
     let file_path = get_unique_file_path(receive_dir, &safe_name, allow_overwrite);
 
-    tokio::fs::create_dir_all(receive_dir).await?;
+    // 创建接收目录和子目录（保留目录结构）
+    if let Some(parent) = file_path.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
     let mut file = tokio::fs::File::create(&file_path).await?;
     let mut hasher = Sha256::new();
     let mut total = 0u64;

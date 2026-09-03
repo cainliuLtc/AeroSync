@@ -334,6 +334,7 @@ impl HttpTransfer {
         state: &mut ResumeState,
         metadata: Option<&Metadata>,
         progress_tx: mpsc::UnboundedSender<TransferProgress>,
+        relative_path: Option<&str>,
     ) -> Result<()> {
         const SMALL_FILE_THRESHOLD: u64 = 5 * 1024 * 1024; // 5 MB
         let concurrency = if state.total_size <= SMALL_FILE_THRESHOLD {
@@ -358,6 +359,7 @@ impl HttpTransfer {
                     state,
                     metadata_header.as_deref(),
                     progress_tx.clone(),
+                    relative_path,
                 )
                 .await
             } else {
@@ -368,6 +370,7 @@ impl HttpTransfer {
                     metadata_header.as_deref(),
                     progress_tx.clone(),
                     concurrency,
+                    relative_path,
                 )
                 .await
             };
@@ -411,11 +414,17 @@ impl HttpTransfer {
         state: &mut ResumeState,
         metadata_header: Option<&str>,
         progress_tx: mpsc::UnboundedSender<TransferProgress>,
+        relative_path: Option<&str>,
     ) -> Result<()> {
-        let file_name = file_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("file")
+        // 保留目录结构：优先使用 relative_path（如 "subdir/file.txt"），
+        // 回退到 source_path.file_name()（单文件场景）。
+        let file_name = relative_path
+            .unwrap_or_else(|| {
+                file_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("file")
+            })
             .to_string();
 
         let start_time = Instant::now();
@@ -488,11 +497,17 @@ impl HttpTransfer {
         metadata_header: Option<&str>,
         progress_tx: mpsc::UnboundedSender<TransferProgress>,
         concurrency: usize,
+        relative_path: Option<&str>,
     ) -> Result<()> {
-        let file_name = file_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("file")
+        // 保留目录结构：优先使用 relative_path（如 "subdir/file.txt"），
+        // 回退到 source_path.file_name()（单文件场景）。
+        let file_name = relative_path
+            .unwrap_or_else(|| {
+                file_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("file")
+            })
             .to_string();
 
         tracing::info!(
@@ -978,6 +993,7 @@ impl TransferProtocol for HttpTransfer {
                 &mut state,
                 task.metadata.as_ref(),
                 progress_tx,
+                task.relative_path.as_deref(),
             )
             .await
         } else {
@@ -1314,6 +1330,7 @@ mod tests {
             file_size: 100,
             sha256: None,
             metadata: None,
+            relative_path: None,
         };
 
         let ht = HttpTransfer::new(HttpConfig::default()).unwrap();
@@ -1436,7 +1453,7 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let base = format!("http://{}", addr);
         let result = ht
-            .upload_chunked(&file_path, &base, &mut state, None, tx)
+            .upload_chunked(&file_path, &base, &mut state, None, tx, None)
             .await;
         assert!(result.is_ok(), "serial upload should succeed: {:?}", result);
         assert_eq!(chunk_count.load(std::sync::atomic::Ordering::Relaxed), 4);
@@ -1474,7 +1491,7 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let base = format!("http://{}", addr);
         let result = ht
-            .upload_chunked(&file_path, &base, &mut state, None, tx)
+            .upload_chunked(&file_path, &base, &mut state, None, tx, None)
             .await;
         assert!(
             result.is_ok(),
@@ -1519,7 +1536,7 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let base = format!("http://{}", addr);
         let result = ht
-            .upload_chunked(&file_path, &base, &mut state, None, tx)
+            .upload_chunked(&file_path, &base, &mut state, None, tx, None)
             .await;
         assert!(
             result.is_ok(),
@@ -1647,7 +1664,7 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let base = format!("http://{}", addr);
         let result = ht
-            .upload_chunked(&file_path, &base, &mut state, None, tx)
+            .upload_chunked(&file_path, &base, &mut state, None, tx, None)
             .await;
         // 503 被识别为网络错误 → 触发重连 → 第二次成功
         assert!(result.is_ok(), "reconnect should succeed: {:?}", result);

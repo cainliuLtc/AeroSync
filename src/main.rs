@@ -636,7 +636,7 @@ async fn cmd_send(
     source: PathBuf,
     destination: String,
     recursive: bool,
-    _protocol: Option<String>,
+    protocol: Option<String>,
     token: Option<String>,
     _parallel: usize,
     no_verify: bool,
@@ -681,7 +681,7 @@ async fn cmd_send(
     }
 
     // 自动协商协议（host:port 格式时探测对端是否支持 QUIC）
-    let dest_url = negotiate_protocol(&destination).await;
+    let dest_url = negotiate_protocol(&destination, protocol.as_deref()).await;
 
     #[cfg(feature = "wan-rendezvous")]
     let skip_preflight_rendezvous = {
@@ -810,11 +810,13 @@ async fn cmd_send(
         let sha256 = sha256_map.get(path).and_then(|h| h.clone());
 
         // 保留相对路径结构：dest_url/subdir/file.bin
-        let rel_str = relative_path.to_string_lossy();
+        // Windows 上 PathBuf 使用 `\` 分隔符，但传输协议需要 `/`，统一替换
+        let rel_str = relative_path.to_string_lossy().replace('\\', "/");
         let task_dest = format!("{}/{}", dest_url.trim_end_matches('/'), rel_str);
 
         let mut task = TransferTask::new_upload(path.clone(), task_dest, *size);
         task.sha256 = sha256;
+        task.relative_path = Some(rel_str.to_string());
         let task_id = task.id;
 
         // Each file gets its own clone of the metadata template — the
@@ -994,7 +996,7 @@ fn extract_http_base(dest_url: &str, original_dest: &str) -> String {
 }
 
 /// 自动协商协议：探测对端是否为 AeroSync，若是则升级 QUIC，否则降级 HTTP
-async fn negotiate_protocol(dest: &str) -> String {
+async fn negotiate_protocol(dest: &str, protocol_override: Option<&str>) -> String {
     // 已有协议前缀，直接返回
     if dest.starts_with("http://")
         || dest.starts_with("https://")
@@ -1010,6 +1012,31 @@ async fn negotiate_protocol(dest: &str) -> String {
         let base = dest.split_once('/').map(|(a, _)| a).unwrap_or(dest);
         if aerosync::wan::rendezvous::parse_peer_at_rendezvous(base).is_some() {
             return dest.to_string();
+        }
+    }
+
+    // --protocol 强制覆盖：跳过 QUIC 自动协商
+    if let Some(proto) = protocol_override {
+        match proto.to_lowercase().as_str() {
+            "http" => {
+                return format!("http://{}/upload", dest);
+            }
+            "quic" => {
+                let quic_dest = if let Some(colon_pos) = dest.rfind(':') {
+                    let host = &dest[..colon_pos];
+                    let http_port: u16 = dest[colon_pos + 1..].parse().unwrap_or(7788);
+                    format!("quic://{}:{}/upload", host, http_port + 1)
+                } else {
+                    format!("quic://{}:7789/upload", dest)
+                };
+                return quic_dest;
+            }
+            _ => {
+                tracing::warn!(
+                    "Unknown protocol '{}', falling back to auto-negotiation",
+                    proto
+                );
+            }
         }
     }
 

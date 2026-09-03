@@ -1007,10 +1007,11 @@ impl AeroSyncMcpServer {
                     } else {
                         None
                     };
-                    let task_dest = format!("{}/{}", dest_url.trim_end_matches('/'), rel.display());
+                    let task_dest = format!("{}/{}", dest_url.trim_end_matches('/'), rel.display().to_string().replace('\\', "/"));
                     let mut transfer_task =
                         TransferTask::new_upload(path.clone(), task_dest, *size);
                     transfer_task.sha256 = sha256;
+                    transfer_task.relative_path = Some(rel.to_string_lossy().replace('\\', "/"));
                     engine
                         .send_with_metadata(transfer_task, metadata_bg.clone())
                         .await

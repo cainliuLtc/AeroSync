@@ -269,6 +269,7 @@ async fn test_auto_adapter_connection_refused_returns_network_error() {
         file_size: 4,
         sha256: None,
         metadata: None,
+        relative_path: None,
     };
     let adapter = Arc::new(AutoAdapter::new(
         HttpConfig::default(),
